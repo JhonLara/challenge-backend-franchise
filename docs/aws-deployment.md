@@ -1,133 +1,118 @@
 # Despliegue en AWS
 
-## Entorno de demostración implementado
+## Entorno de demostración
 
-La API se desplegó en AWS Ohio (`us-east-2`) mediante Amazon ECS Fargate y Amazon ECR, aprovisionados con Terraform. Utiliza una instancia Amazon RDS MySQL creada previamente desde la consola de AWS.
+El entorno publicado se aprovisionó en AWS Ohio (`us-east-2`) mediante Terraform. Amazon ECR almacena la imagen de la aplicación; ECS Fargate la ejecuta dentro de una VPC propia. Amazon RDS MySQL se aprovisiona en subredes privadas y gestiona las credenciales con AWS Secrets Manager.
 
 ```mermaid
 flowchart LR
-    Client[Swagger / Postman / Cliente HTTP] -->|8080| ECS[ECS Fargate]
-    ECR[ECR privado] -->|Imagen Linux x86_64| ECS
-    SSM[SSM Parameter Store] -->|Contraseña de BD| ECS
-    ECS -->|JDBC cifrado| RDS[(RDS MySQL)]
+    Client[Cliente HTTP] -->|8080| ECS[ECS Fargate]
+    ECR[ECR privado] -->|Imagen por digest| ECS
+    SM[Secrets Manager] -->|Credenciales RDS| ECS
+    ECS -->|3306 - JDBC cifrado| RDS[(RDS MySQL privado)]
     ECS --> CW[CloudWatch Logs]
 ```
 
-| Recurso | Configuración |
+| Recurso | Configuración verificada o definida |
 |---|---|
 | Región | `us-east-2` |
-| ECR | Repositorio `franchise-api`, imagen `1.1` |
-| ECS | Clúster `franchise-api-demo`, servicio `franchise-api-demo-service` |
-| Tarea | Fargate Linux x86_64, 0.5 vCPU, 1 GiB, puerto 8080 |
-| RDS | MySQL 8.4.13, `db.t4g.micro`, esquema `franchises` |
-| Credenciales | SecureString Standard `/franchise-api/db-password`; rol de ejecución limitado al parámetro |
-| Logs | `/ecs/franchise-api-demo`, retención de 7 días |
+| VPC | `10.20.0.0/16`, dos subredes públicas y dos privadas para RDS |
+| ECR | `franchise-api`, etiqueta `1.1`, Linux AMD64 |
+| ECS | Clúster `franchise-iac`, servicio `franchise-iac-service`, una tarea de 0.5 vCPU y 1 GiB |
+| RDS | `franchise-iac-mysql`, MySQL 8.4.13, `db.t4g.micro`, 20 GB cifrados, no público |
+| Credenciales | Contraseña administrada por RDS en Secrets Manager e inyectada por ECS |
+| Logs | `/ecs/franchise-iac`, retención de 7 días |
 
-La URL de la demostración informada el 21 de diciembre de 2026 es:
+IP pública informada el 21 de diciembre de 2026: `18.221.125.73`.
 
-- Swagger: [http://13.59.190.142:8080/swagger-ui/index.html](http://13.59.190.142:8080/swagger-ui/index.html)
-- Estado: [http://13.59.190.142:8080/actuator/health](http://13.59.190.142:8080/actuator/health)
-- Base REST: `http://13.59.190.142:8080/api/v1`
+- Swagger: [Swagger UI](http://18.221.125.73:8080/swagger-ui/index.html)
+- Health: [Actuator health](http://18.221.125.73:8080/actuator/health)
+- OpenAPI: [OpenAPI JSON](http://18.221.125.73:8080/v3/api-docs)
+- API base: `http://18.221.125.73:8080/api/v1`
 
-La dirección IP es dinámica. Consultar el procedimiento en [README](../README.md#consultar-la-url-pública) si la tarea se reemplaza.
+La IP es dinámica; consultar la [URL vigente](../README.md#consultar-la-url-pública) si cambia.
 
-## Reproducción del despliegue existente
+## Reproducir el aprovisionamiento
 
-1. Configurar AWS CLI con credenciales temporales de una cuenta autorizada.
-2. Aprovisionar ECR desde `terraform/ecr/` y publicar una imagen Docker Linux AMD64 con una etiqueta nueva.
-3. Preparar el esquema MySQL en RDS; aplicar las migraciones con permisos adecuados. Configurar el usuario de aplicación con privilegios mínimos y guardar su contraseña en Parameter Store.
-4. Configurar `terraform/ecs/terraform.tfvars` localmente usando el ejemplo del repositorio: grupo de seguridad de RDS, subredes públicas de su VPC, usuario y etiqueta de imagen. No registrar contraseñas ni archivos de estado, planes o variables locales en Git.
-5. Ejecutar `terraform init`, `terraform validate` y `terraform plan` dentro de `terraform/ecs/`. Revisar el plan antes de aplicar. Este módulo no crea ni elimina la instancia RDS existente.
-6. Verificar los eventos de ECS, la conexión a MySQL, los logs de inicio y el endpoint de salud; ejecutar la [colección Postman](Franchise_Management_API.postman_collection.json) contra la IP vigente.
+### Publicar imagen en ECR
 
-Los comandos de aprovisionamiento están en el [README principal](../README.md#aprovisionamiento-y-despliegue-con-recursos-existentes) y la [guía ECS](../terraform/ecs/README.md).
+Configurar AWS CLI con credenciales temporales y un perfil que tenga permisos para administrar los recursos. Los ejemplos están en PowerShell. Usar un perfil propio y autorizado; no se requieren credenciales de AWS para ejecutar las pruebas locales.
 
-## Seguridad y disponibilidad
-
-La tarea de demostración es accesible por HTTP desde Internet para permitir la evaluación, sin autenticación. Usar exclusivamente datos ficticios. La regla de entrada MySQL creada por Terraform referencia el grupo de seguridad de ECS; las reglas previas del RDS no se modifican automáticamente. No es necesario abrir el puerto 3306 a Internet para consumir la API. Restringir el acceso directo de la base de datos a los orígenes administrativos autorizados y al grupo de ECS.
-
-El perfil `prod` obtiene `DB_URL`, `DB_USERNAME` y `DB_PASSWORD` del entorno de la tarea. La conexión usa `sslMode=REQUIRED`; para producción se requiere verificar la identidad del servidor con el CA de RDS. El diseño de demostración no incluye HTTPS, autenticación, IP estable ni balanceador.
-
-Para suspender el servicio, establecer `desired_count = 0` en el módulo ECS y aplicar un plan revisado. RDS y ECR seguirán existiendo y pueden consumir créditos o generar costos. Para eliminar ECS, revisar el plan de destrucción **solo en `terraform/ecs/`**. Los recursos ECR, RDS y el parámetro se gestionan por separado.
-
-## Alternativa: infraestructura desde cero
-
-El módulo raíz `terraform/` define una VPC, RDS privado con secreto administrado y un servicio ECS. **No se ejecutó en el despliegue documentado.** Es una alternativa independiente; no aplicar sobre el entorno anterior para evitar duplicar recursos. No reutilizar ni destruir recursos de una cuenta ajena o de otro entorno.
-
-### Arquitectura alternativa
-
-El task ECS Fargate tiene una IP pública para evitar los costos de un balanceador/NAT. Solo se permite el puerto 8080 desde un CIDR explícito; RDS está en subredes privadas y su security group permite MySQL desde ECS únicamente. La aplicación obtiene las credenciales desde el secreto generado por RDS. No ingresar contraseñas en Git ni en variables Terraform.
-
-> AWS puede cobrar por RDS, ECS, Secrets Manager, ECR, IPv4 públicas y CloudWatch. Antes de aplicar, revisar el plan, estimar el costo de la región y comprobar permisos. Los recursos de demostración no tienen protección contra eliminación; `terraform destroy` elimina la base sin snapshot final. No usar datos reales.
-
-### 1. Preparar cuenta y publicar imagen
-
-Ejecutar los comandos en Bash (Git Bash o WSL en Windows), desde la raíz del repositorio. AWS CLI debe estar configurada con un perfil autorizado (preferiblemente SSO). Verificar con `aws sts get-caller-identity`.
-
-```bash
-export AWS_REGION=us-east-1 # Región de ejemplo del módulo raíz, no la del despliegue existente.
-export AWS_PAGER=""
-ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-REPO=franchise-api
-REGISTRY="$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
-IMAGE="$REGISTRY/$REPO:1.0.0"
-
-aws ecr create-repository --repository-name "$REPO" --region "$AWS_REGION"
-# Si ya existe, omitir el comando anterior.
-aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
-docker build --platform linux/amd64 -t "$IMAGE" .
-docker push --platform linux/amd64 "$IMAGE"
-echo "$IMAGE"
+```powershell
+$env:AWS_PROFILE = "franchise-tf"
+$region = "us-east-2"
+aws sts get-caller-identity
 ```
 
-Para asegurar inmutabilidad, se puede obtener el digest con `aws ecr describe-images` y usar el URI con @sha256.
+Si aún no existe el repositorio ECR, inicializar y revisar un plan en el módulo independiente:
 
-### 2. Configurar y aprovisionar
-
-```bash
-cd terraform
-cp terraform.tfvars.example terraform.tfvars
+```powershell
+terraform -chdir=terraform/ecr init
+terraform -chdir=terraform/ecr validate
+terraform -chdir=terraform/ecr plan "-out=ecr.tfplan"
+# Después de revisar y aprobar el plan:
+terraform -chdir=terraform/ecr apply ecr.tfplan
 ```
 
-Editar las variables: región, CIDR de tu IP pública actual (IPv4 /32), URI de imagen ECR. No habilitar acceso a toda internet. Para hallar la IP, utilizar un servicio de consulta de IP de confianza, o consultar el administrador de red.
+Desde la raíz del repositorio, construir y publicar la imagen:
 
-```bash
+```powershell
+$account = aws sts get-caller-identity --query Account --output text
+$registry = "${account}.dkr.ecr.${region}.amazonaws.com"
+docker build --platform linux/amd64 -t franchise-api:1.1 .
+cmd /c "aws ecr get-login-password --region $region | docker login --username AWS --password-stdin $registry"
+docker tag franchise-api:1.1 "$registry/franchise-api:1.1"
+docker push --platform linux/amd64 "$registry/franchise-api:1.1"
+```
+
+El repositorio utiliza etiquetas inmutables. Si la etiqueta existe, reutilizarla o publicar con una nueva y ajustar la consulta posterior. Usar un gestor de credenciales compatible y no guardar tokens en Git.
+
+### Aprovisionar VPC, RDS y ECS
+
+```powershell
+$digest = aws ecr describe-images --repository-name franchise-api --image-ids imageTag=1.1 --region $region --query "imageDetails[0].imageDigest" --output text
+$image = "$registry/franchise-api@$digest"
+
+Set-Location terraform
 terraform init
 terraform fmt -check
 terraform validate
-terraform plan -out=demo.tfplan
-# Revisar cuidadosamente costos y cambios, antes de ejecutar:
-terraform apply demo.tfplan
+terraform state list
 ```
 
-El estado local de Terraform contiene metadatos de infraestructura. No subirlo a Git; para trabajo en equipo, usar un backend remoto cifrado con controles de acceso.
+Para una instalación nueva, utilizar un estado vacío y un nombre de proyecto que no colisione con recursos existentes. No copiar estados entre módulos. La instancia nueva parte de un esquema sin datos de negocio y Flyway aplica la migración al iniciar la aplicación.
 
-### 3. Verificar que la API esté corriendo
-
-```bash
-CLUSTER=$(terraform output -raw ecs_cluster)
-SERVICE=$(terraform output -raw ecs_service)
-aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE" --region "$AWS_REGION"
-TASK=$(aws ecs list-tasks --cluster "$CLUSTER" --service-name "$SERVICE" --desired-status RUNNING --query 'taskArns[0]' --output text --region "$AWS_REGION")
-ENI=$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$TASK" --query "tasks[0].attachments[0].details[?name=='networkInterfaceId'].value | [0]" --output text --region "$AWS_REGION")
-PUBLIC_IP=$(aws ec2 describe-network-interfaces --network-interface-ids "$ENI" --query 'NetworkInterfaces[0].Association.PublicIp' --output text --region "$AWS_REGION")
-curl -fsS "http://$PUBLIC_IP:8080/actuator/health"
-echo "Swagger: http://$PUBLIC_IP:8080/swagger-ui/index.html"
-cd ..
-bash scripts/smoke.sh "http://$PUBLIC_IP:8080"
+```powershell
+terraform plan "-out=iac.tfplan" "-var=aws_region=us-east-2" "-var=project_name=franchise-iac" "-var=container_image=$image" "-var=db_engine_version=8.4" "-var=allowed_api_cidr=0.0.0.0/0" "-var=allow_public_demo_api=true"
 ```
 
-La IP puede cambiar al reiniciar el task; repetir estos comandos si es necesario. Si falla el inicio, revisar eventos del servicio ECS y logs en CloudWatch, incluyendo permisos ECR y del secreto, subnet y conexión RDS. Las credenciales expuestas al contenedor provienen de Secrets Manager; si el secreto rota, iniciar tasks nuevos para que reciban los nuevos valores.
+Revisar el plan y los costos antes de aplicar. El acceso público de la API es un opt-in exclusivo de demostración con datos ficticios; no concede acceso público a MySQL. Si es una prueba privada, especificar un CIDR restringido y no habilitar el opt-in.
 
-### 4. Eliminar infraestructura de prueba
-
-Solo cuando ya no necesites los datos:
-
-```bash
-cd terraform
-terraform destroy
-# El repositorio ECR se creó fuera de Terraform; eliminarlo solo si ya no es necesario.
-# Eliminarlo desde la consola solo si es exclusivo de este entorno y no contiene imágenes necesarias.
+```powershell
+terraform apply "iac.tfplan"
+terraform output
+terraform state list
 ```
 
-La prueba define infraestructura para un entorno demostrativo, no una arquitectura productiva. Revisar que RDS, tasks ECS, IP y ECR se hayan eliminado en la consola para evitar costos posteriores.
+El aprovisionamiento ejecutado registró 20 recursos administrados y ninguna modificación o eliminación en el plan. No subir `iac.tfplan`, `terraform.tfstate`, `*.tfvars` locales ni contraseñas al repositorio.
+
+### Verificar el servicio
+
+```powershell
+aws rds describe-db-instances --db-instance-identifier franchise-iac-mysql --region us-east-2 --query "DBInstances[0].{Status:DBInstanceStatus,Engine:Engine,Version:EngineVersion,Public:PubliclyAccessible}"
+aws ecs describe-services --cluster franchise-iac --services franchise-iac-service --region us-east-2 --query "services[0].{Status:status,Desired:desiredCount,Running:runningCount,Pending:pendingCount}"
+aws logs tail /ecs/franchise-iac --since 10m --region us-east-2
+```
+
+La comprobación efectuada devolvió RDS disponible, MySQL 8.4.13 y `Public: false`; ECS ACTIVE, Desired 1, Running 1, Pending 0. Consultar la IP pública mediante [el README](../README.md#consultar-la-url-pública) y ejecutar la [colección de pruebas](Franchise_Management_API.postman_collection.json) contra la URL vigente.
+
+## Seguridad, disponibilidad y retirada
+
+- La API HTTP no incorpora autenticación ni HTTPS. Exponerla solo durante la demostración, con datos ficticios. Para producción incorporar autenticación, dominio estable, HTTPS, autenticación TLS del servidor de BD y alta disponibilidad.
+- RDS es privado y su regla MySQL permite tráfico desde el grupo de seguridad de ECS. La contraseña se administra en Secrets Manager; el contenedor de demostración usa la cuenta administradora para la migración inicial. En producción deben separarse los permisos de migración y aplicación. Si se rota el secreto, iniciar una tarea que reciba los nuevos valores.
+- Los recursos pueden consumir créditos o generar costos. El módulo raíz no administra el repositorio ECR ni la instancia RDS creada manualmente en el entorno inicial.
+- Eliminar la infraestructura únicamente después de la evaluación y de revisar el estado y plan de destrucción. El RDS de demostración se configuró sin snapshot final al destruirlo. No destruirlo si se necesitan sus datos. No eliminar ECR mientras este entorno dependa de su imagen.
+
+## Alternativa: reutilizar un RDS existente
+
+El módulo independiente [`terraform/ecs/`](../terraform/ecs/README.md) permite desplegar ECS contra un RDS existente, utilizando SSM Parameter Store. Fue útil para la primera validación funcional, pero **no es el entorno principal publicado**. El estado de ese módulo y el estado de ECR deben mantenerse separados del módulo raíz. No aplicar la alternativa ni retirar recursos anteriores sin verificar los estados, dependencias y datos que se desean conservar.

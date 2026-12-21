@@ -9,11 +9,11 @@ variable "project_name" {
 }
 
 variable "allowed_api_cidr" {
-  description = "IPv4 CIDR allowed to access port 8080, preferably your own public IP /32."
+  description = "IPv4 CIDR for HTTP port 8080. Prefer a restricted /32; public access requires explicit opt-in."
   type        = string
   validation {
-    condition     = can(cidrnetmask(var.allowed_api_cidr)) && var.allowed_api_cidr != "0.0.0.0/0"
-    error_message = "Provide a restricted IPv4 CIDR, not the entire internet."
+    condition     = can(cidrnetmask(var.allowed_api_cidr))
+    error_message = "Provide a valid IPv4 CIDR."
   }
 }
 
@@ -25,4 +25,16 @@ variable "container_image" {
 variable "db_instance_class" {
   type    = string
   default = "db.t4g.micro"
+}
+
+variable "allow_public_demo_api" {
+  description = "Explicit opt-in to public HTTP access for fictional test data only."
+  type        = bool
+  default     = false
+}
+
+variable "db_engine_version" {
+  description = "MySQL version family for the private RDS instance."
+  type        = string
+  default     = "8.4"
 }

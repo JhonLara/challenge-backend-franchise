@@ -1,17 +1,17 @@
 # Franchise Management API
 
-API REST para gestionar franquicias, sucursales y productos. Implementada con Java 21, Spring Boot, JPA, Flyway y arquitectura hexagonal ligera. El entorno local usa H2; MySQL se utiliza con Docker Compose o AWS RDS. La aplicación también se desplegó en Amazon ECS Fargate mediante Terraform, con la imagen almacenada en Amazon ECR y persistencia en RDS MySQL.
+API REST para gestionar franquicias, sucursales y productos. Implementada con Java 21, Spring Boot, JPA, Flyway y arquitectura hexagonal ligera. El entorno local usa H2; MySQL se utiliza con Docker Compose o AWS RDS. La aplicación se desplegó en Amazon ECS Fargate con una imagen almacenada en Amazon ECR y persistencia en RDS MySQL privado. El entorno cloud completo, incluida la base de datos, fue aprovisionado mediante Terraform.
 
 ## Acceso al despliegue de demostración
 
-La API se ejecuta en AWS (Ohio, `us-east-2`), sin depender de que el equipo local esté encendido. IP pública informada al momento de documentar el despliegue (21 de diciembre de 2026): `13.59.190.142`.
+La API se ejecuta en AWS (Ohio, `us-east-2`), sin depender de que el equipo local esté encendido. IP pública informada al momento de documentar el despliegue (21 de diciembre de 2026): `18.221.125.73`.
 
 | Recurso | URL pública |
 |---|---|
-| Swagger UI | [Abrir Swagger](http://13.59.190.142:8080/swagger-ui/index.html) |
-| OpenAPI JSON | [Consultar OpenAPI](http://13.59.190.142:8080/v3/api-docs) |
-| Health | [Consultar estado de la API](http://13.59.190.142:8080/actuator/health) |
-| API REST (URL base) | `http://13.59.190.142:8080/api/v1` |
+| Swagger UI | [Abrir Swagger](http://18.221.125.73:8080/swagger-ui/index.html) |
+| OpenAPI JSON | [Consultar OpenAPI](http://18.221.125.73:8080/v3/api-docs) |
+| Health | [Consultar estado de la API](http://18.221.125.73:8080/actuator/health) |
+| API REST (URL base) | `http://18.221.125.73:8080/api/v1` |
 
 La IP es dinámica y puede cambiar si ECS sustituye la tarea. Si los enlaces dejan de responder por un redespliegue, consultar la IP vigente siguiendo [despliegue AWS](#despliegue-aws). Este despliegue de práctica expone HTTP sin autenticación; utilizar únicamente datos de prueba.
 
@@ -144,10 +144,10 @@ bash scripts/smoke.sh
 
 ### Postman
 
-Importar la colección `Franchise_Management_API.postman_collection.json` entregada con las pruebas y configurar su variable `baseUrl`:
+Importar la [colección Postman](docs/Franchise_Management_API.postman_collection.json) y configurar su variable `baseUrl`:
 
 - Local: `http://localhost:8080/api/v1`.
-- AWS: `http://13.59.190.142:8080/api/v1`.
+- AWS: `http://18.221.125.73:8080/api/v1`.
 
 Ejecutar la colección en orden con Run collection. Los scripts de Postman guardan los identificadores generados para las solicitudes posteriores. La colección contiene 13 solicitudes: creación de franquicia, sucursal y productos, consulta de mayor stock, modificación de stock, renombrados, validación negativa, eliminación y consultas de comprobación. La solicitud con stock negativo debe recibir HTTP 400.
 
@@ -158,7 +158,7 @@ Ejecutar la colección en orden con Run collection. Los scripts de Postman guard
 ```
 
 - **InventoryServiceTest**: JUnit 5 y Mockito; reglas de dominio y casos de uso sin base de datos.
-- **InventoryApiTest**: Spring Boot, MockMvc, Flyway y H2; ejercicios HTTP reales, integración con JPA, los nueve endpoints y escenarios de error.
+- **InventoryApiTest**: Spring Boot, MockMvc, Flyway y H2; pruebas de solicitudes HTTP simuladas mediante MockMvc, integración con JPA, los nueve endpoints y escenarios de error.
 - El workflow de GitHub Actions ejecuta Maven, levanta la aplicación con MySQL en Compose, realiza un smoke test y valida Terraform.
 
 ## Docker + MySQL
@@ -189,172 +189,92 @@ docker run --rm -p 127.0.0.1:8080:8080 franchise-api:local
 
 ```mermaid
 flowchart LR
-    CLIENT[Cliente / Swagger / Postman] -->|HTTP 8080| ECS[Amazon ECS Fargate]
-    ECR[Amazon ECR] -->|Imagen Docker| ECS
-    SSM[SSM Parameter Store] -->|DB_PASSWORD| ECS
-    ECS -->|JDBC MySQL con TLS| RDS[(Amazon RDS MySQL)]
-    ECS --> LOG[Amazon CloudWatch Logs]
+    CLIENT[Cliente / Swagger / Postman] -->|HTTP 8080| ECS[ECS Fargate - subred pública]
+    ECR[ECR privado] -->|Imagen Docker por digest| ECS
+    SM[AWS Secrets Manager] -->|Credenciales administradas por RDS| ECS
+    ECS -->|JDBC cifrado - 3306| RDS[(RDS MySQL - subredes privadas)]
+    ECS --> LOG[CloudWatch Logs]
     TF[Terraform] -.-> ECR
     TF -.-> ECS
+    TF -.-> RDS
 ```
 
-| Componente | Configuración de la demostración |
+| Componente | Entorno de demostración |
 |---|---|
-| Región | us-east-2 (Ohio) |
-| ECR | Repositorio privado `franchise-api`, etiquetas inmutables; imagen `1.1` (Linux x86_64) |
-| ECS Fargate | Clúster `franchise-api-demo`, servicio `franchise-api-demo-service`, una tarea de 0.5 vCPU y 1 GiB |
-| RDS | MySQL 8.4, instancia `db.t4g.micro`, esquema `franchises` |
-| SSM Parameter Store | Parámetro `/franchise-api/db-password`, tipo SecureString, nivel Standard |
-| IAM | Rol de ejecución de ECS para ECR, CloudWatch y lectura del parámetro |
-| CloudWatch | Grupo `/ecs/franchise-api-demo`, retención de 7 días |
-| Red | Tarea con IP pública y puerto 8080, acceso IPv4 público; regla independiente para MySQL desde el grupo de seguridad de ECS |
+| Región | Ohio, `us-east-2` |
+| VPC | Independiente, dos subredes públicas y dos privadas para RDS |
+| ECR | Repositorio privado `franchise-api`, imagen `1.1` (Linux AMD64) referenciada por digest |
+| ECS Fargate | Clúster `franchise-iac`, servicio `franchise-iac-service`, 0.5 vCPU, 1 GiB |
+| RDS | `franchise-iac-mysql`, MySQL 8.4.13, `db.t4g.micro`, 20 GB cifrados, esquema `franchises`, acceso público deshabilitado |
+| Credenciales | Contraseña del administrador generada y gestionada por RDS en Secrets Manager; rol ECS con acceso al secreto |
+| CloudWatch | `/ecs/franchise-iac`, retención de 7 días |
+| Red | HTTP 8080 público para la demostración; MySQL 3306 solo desde el grupo de seguridad de ECS |
 
-El contenedor utiliza `SPRING_PROFILES_ACTIVE=prod` y las variables `DB_URL`, `DB_USERNAME` y `DB_PASSWORD`. Spring Boot recibe la contraseña directamente desde Parameter Store al iniciar la tarea; no se incluye su valor en la imagen ni en el código. Flyway controla las migraciones del esquema y Hibernate valida su estructura.
+El contenedor se ejecuta en el perfil `prod`. Recibe `DB_URL`, `DB_USERNAME` y `DB_PASSWORD` al iniciar; la contraseña no se guarda en el repositorio ni se requiere en los archivos de variables de Terraform. Flyway aplica las migraciones y Hibernate valida el esquema.
 
-### Organización de Terraform
+### Infraestructura como código
 
-| Directorio | Alcance |
+| Directorio | Responsabilidad |
 |---|---|
-| `terraform/ecr/` | Aprovisionamiento independiente del repositorio de imágenes privadas. |
-| `terraform/ecs/` | Despliegue ECS con una instancia RDS y un repositorio ECR existentes. Consulta los recursos mediante data sources; crea el servicio, roles, logs y reglas de seguridad. |
-| `terraform/` | Alternativa desde cero: VPC propia, RDS privado, secreto administrado por RDS y ECS. No aplicar sobre este despliegue: crearía otra base de datos. |
+| `terraform/ecr/` | Crea el repositorio ECR privado. |
+| `terraform/` | Aprovisiona VPC, subredes, grupos de seguridad, RDS privado, credenciales administradas, IAM, logs y ECS Fargate. Utiliza la imagen existente de ECR. **Es el módulo del entorno publicado.** |
+| `terraform/ecs/` | Alternativa independiente para reutilizar un RDS y ECR existentes. |
 
-La demostración ejecutada utilizó un RDS creado previamente desde la consola de AWS. ECR y ECS se aprovisionaron con Terraform. La alternativa que aprovisiona RDS mediante Terraform está implementada, pero no se ejecutó para no duplicar la base de datos existente.
+El plan del módulo raíz revisado el 21 de diciembre de 2026 propuso **20 recursos nuevos, 0 cambios y 0 eliminaciones**. Tras aplicarlo, el estado de Terraform contiene los 20 recursos administrados, incluida la instancia `aws_db_instance.mysql`. La consulta AWS CLI confirmó MySQL 8.4.13 disponible y privado, y ECS con servicio ACTIVE, 1 tarea deseada y 1 en ejecución.
 
-### Aprovisionamiento y despliegue con recursos existentes
-
-Los comandos siguientes se ejecutan en PowerShell desde la raíz del repositorio. Se necesita una cuenta AWS autorizada, AWS CLI, Docker Desktop y Terraform. Utilizar un perfil local con credenciales temporales, nunca claves permanentes dentro del repositorio. Si se utiliza el flujo de autenticación con `aws login`, el perfil `franchise-tf` puede configurarse con `credential_process` apuntando al perfil de sesión `franchise`:
-
-```powershell
-aws login --profile franchise --region us-east-2
-aws configure set credential_process "aws configure export-credentials --profile franchise --format process" --profile franchise-tf
-aws configure set region us-east-2 --profile franchise-tf
-$env:AWS_PROFILE = "franchise-tf"
-aws sts get-caller-identity
-```
-
-1. Crear ECR con el módulo independiente:
-
-   ```powershell
-   terraform -chdir=terraform/ecr init
-   terraform -chdir=terraform/ecr validate
-   terraform -chdir=terraform/ecr plan "-out=ecr.tfplan"
-   # Revisar el plan antes de aplicar.
-   terraform -chdir=terraform/ecr apply ecr.tfplan
-   ```
-
-2. Construir, etiquetar y publicar la imagen en ECR:
-
-   ```powershell
-   $accountId = aws sts get-caller-identity --query Account --output text
-   $registry = "$accountId.dkr.ecr.us-east-2.amazonaws.com"
-   docker build --platform linux/amd64 -t franchise-api:1.1 .
-   cmd /c "aws ecr get-login-password --region us-east-2 | docker login --username AWS --password-stdin $registry"
-   docker tag franchise-api:1.1 "$registry/franchise-api:1.1"
-   docker push --platform linux/amd64 "$registry/franchise-api:1.1"
-   ```
-
-   Usar una etiqueta nueva si la anterior ya existe. En Docker 27.5, la publicación de una sola plataforma permite evitar conflictos con los manifiestos adicionales de procedencia. Si el administrador de credenciales de Windows no admite el token temporal de ECR, utilizar un credential helper compatible con ECR; como alternativa de práctica se puede usar una configuración de Docker temporal fuera del proyecto y eliminarla inmediatamente después del push. Nunca registrar el token ni guardarlo en Git.
-
-3. Preparar el RDS existente y crear el usuario de aplicación con privilegios mínimos sobre el esquema. Los permisos de lectura y escritura son suficientes para ejecutar la API sobre el esquema ya migrado; ejecutar las migraciones futuras mediante un usuario de migración con permisos DDL adecuados. Crear desde la consola de Systems Manager el SecureString Standard `/franchise-api/db-password` utilizando la clave administrada `alias/aws/ssm` y la contraseña del usuario, sin introducirla en Terraform.
-
-4. Copiar y completar las variables locales de ECS. Es necesario indicar el grupo de seguridad asociado a RDS y las subredes públicas de su VPC (con ruta a un Internet Gateway); verificar que correspondan a los recursos de la cuenta.
-
-   ```powershell
-   Copy-Item terraform/ecs/terraform.tfvars.example terraform/ecs/terraform.tfvars
-   ```
-
-   Campos a configurar:
-
-   ```hcl
-   aws_region            = "us-east-2"
-   rds_identifier        = "database-1"
-   rds_security_group_id = "sg-REEMPLAZAR"
-   public_subnet_ids     = ["subnet-REEMPLAZAR"]
-   db_username          = "franchise_app"
-   image_tag            = "1.1"
-   allowed_api_cidr     = "0.0.0.0/0"
-   ```
-
-   El CIDR público se utiliza para que los evaluadores puedan probar la API sin registrar su dirección IP. No es una configuración de producción.
-
-5. Validar Terraform y desplegar ECS:
-
-   ```powershell
-   terraform -chdir=terraform/ecs init
-   terraform -chdir=terraform/ecs validate
-   terraform -chdir=terraform/ecs plan "-out=ecs.tfplan"
-   # Comprobar que no se creen, modifiquen o eliminen instancias RDS.
-   terraform -chdir=terraform/ecs apply ecs.tfplan
-   ```
-
-   Consultar también [la guía del módulo ECS](terraform/ecs/README.md). La [guía de infraestructura desde cero](docs/aws-deployment.md) describe únicamente la alternativa del módulo raíz y no debe ejecutarse si ya existe RDS.
+Para reproducir la configuración y el despliegue, consultar [despliegue AWS](docs/aws-deployment.md). Los módulos utilizan estados independientes. No registrar archivos de estado, planes ni credenciales en Git.
 
 ### Consultar la URL pública
 
-Una vez desplegada la tarea, obtener la IP con AWS CLI. Los comandos descubren la tarea actual dinámicamente para no depender de una IP o un ID anterior:
+Desde el módulo raíz ya aplicado, usar un perfil AWS autorizado:
 
 ```powershell
-$cluster = "franchise-api-demo"
-$service = "franchise-api-demo-service"
+$cluster = terraform output -raw ecs_cluster
+$service = terraform output -raw ecs_service
 $region = "us-east-2"
 
 aws ecs describe-services --cluster $cluster --services $service --region $region --query "services[0].{Status:status,Desired:desiredCount,Running:runningCount,Pending:pendingCount}"
-
 $task = aws ecs list-tasks --cluster $cluster --service-name $service --desired-status RUNNING --region $region --query "taskArns[0]" --output text
 $eni = aws ecs describe-tasks --cluster $cluster --tasks $task --region $region --query "tasks[0].attachments[0].details[?name=='networkInterfaceId'].value | [0]" --output text
 $publicIp = aws ec2 describe-network-interfaces --network-interface-ids $eni --region $region --query "NetworkInterfaces[0].Association.PublicIp" --output text
-
 Invoke-RestMethod "http://${publicIp}:8080/actuator/health"
 Start-Process "http://${publicIp}:8080/swagger-ui/index.html"
 ```
 
-Ejecutar la consulta de IP cuando el servicio tenga una tarea Running. La respuesta de salud esperada es `{"status":"UP"}`. Postman debe utilizar la IP pública vigente como URL base; la dirección documentada es `http://13.59.190.142:8080/api/v1`. También se puede ejecutar el smoke test desde Git Bash:
+Consultar la IP solo cuando exista una tarea en ejecución. El endpoint de salud debe devolver `{"status":"UP"}`. La dirección informada para la demostración es `18.221.125.73`; puede cambiar si se sustituye la tarea.
 
-```bash
-bash scripts/smoke.sh http://13.59.190.142:8080
-```
-
-### Observabilidad y diagnóstico
+### Observabilidad y seguridad
 
 ```powershell
-aws logs tail /ecs/franchise-api-demo --since 10m --region us-east-2
-aws ecs describe-services --cluster franchise-api-demo --services franchise-api-demo-service --region us-east-2 --query "services[0].events[0:5].message"
+aws logs tail /ecs/franchise-iac --since 10m --region us-east-2
+aws ecs describe-services --cluster franchise-iac --services franchise-iac-service --region us-east-2 --query "services[0].events[0:5].message"
 ```
 
-Los logs del despliegue confirman inicio de Spring Boot 3.5.8 con Java 21, perfil `prod`, conexión HikariCP con MySQL 8.4.13, validación de la migración de Flyway y arranque de Tomcat en el puerto 8080. Flyway emitió una advertencia de compatibilidad de versión con MySQL 8.4; la migración existente fue validada correctamente. Una rotación o cambio de la contraseña de SSM requiere lanzar una tarea nueva con `--force-new-deployment`.
-
-### Seguridad, disponibilidad y costos
-
-- La API de demostración no implementa autenticación ni HTTPS. Al estar abierta a Internet, cualquier cliente puede modificar los datos expuestos. Utilizar únicamente datos ficticios y detener o restringir el servicio al finalizar la evaluación.
-- La tarea ECS tiene una regla propia de acceso a MySQL. El módulo no elimina reglas previas de RDS: restringir las conexiones públicas a orígenes administrativos autorizados y al grupo de seguridad de ECS. No es necesario abrir MySQL a todo Internet para publicar la API.
-- El transporte JDBC está cifrado con `sslMode=REQUIRED`; para producción usar verificación de identidad del servidor con el CA de RDS, además de autenticación, HTTPS, rotación, backups, monitoreo y alta disponibilidad.
-- El despliegue usa una única tarea con IP pública dinámica y no incluye ALB ni dominio fijo; si aparece una nueva IP, volver a consultar la tarea.
-- Fargate, RDS, IPv4 pública, ECR y CloudWatch pueden consumir créditos o generar costos según el plan de AWS. No publicar `terraform.tfstate`, `*.tfplan`, `terraform.tfvars`, archivos `.env` ni contraseñas.
-- Para detener el consumo de cómputo de ECS, configurar `desired_count = 0` en las variables locales y aplicar un plan revisado en `terraform/ecs/`; esto no detiene RDS ni elimina ECR. Eliminar únicamente los recursos que ya no se necesiten, revisando previamente un plan de destrucción. No ejecutar `terraform destroy` desde otro módulo.
-
-## Sustentación y práctica
-
-Consultar [guía de entrevista](docs/interview-guide.md) para explicar arquitectura, patrones, SOLID, programación funcional, consulta de stock, transacciones y posibles cambios para el ejercicio en vivo.
+- La API está expuesta temporalmente por HTTP sin autenticación para evaluación; utilizar datos ficticios. Para producción se requerirían autenticación, HTTPS, endpoint estable y controles adicionales.
+- RDS es privado y el tráfico MySQL se limita al grupo de seguridad de ECS. Las credenciales se gestionan en Secrets Manager. El stack de demostración usa la cuenta administradora para facilitar la migración inicial; para producción separar roles de migración y de aplicación, y verificar la identidad TLS del servidor.
+- La única tarea ECS tiene una IP dinámica; no se utiliza balanceador.
+- RDS, Fargate, ECR, Secrets Manager, IPv4 y logs pueden consumir créditos o generar costos. Para retirar recursos, revisar el plan de destrucción del estado correspondiente. No destruir ECR mientras el entorno lo utiliza. El RDS del módulo raíz es de demostración y no conserva snapshot final al destruirlo.
 
 ## Cobertura de la prueba
 
-| Criterio | Implementación y verificación |
+| Criterio | Implementación |
 |---|---|
-| Spring Boot y seis endpoints obligatorios | Implementados; pruebas unitarias, de integración y funcionales locales. |
-| Persistencia cloud | AWS RDS MySQL 8.4 conectado y probado con perfil prod. |
-| Docker | Dockerfile multi-stage, usuario no root y Docker Compose; imagen construida y ejecutada contra RDS. |
-| Programación funcional | Optional.map/filter/orElseThrow, method references, Streams para errores. |
-| Tres endpoints de renombrado | Implementados y cubiertos por pruebas. |
-| Infraestructura como código | ECR y ECS aprovisionados con Terraform; definición adicional para crear RDS desde cero (no aplicada). |
-| Despliegue cloud completo | Imagen publicada en ECR, tarea ECS ejecutada y conexión comprobada con RDS; comprobación de arranque mediante CloudWatch. |
-| Repositorio público | Código, documentación e infraestructura listos para publicar; verificar el repositorio remoto y CI. |
+| Spring Boot y seis endpoints obligatorios | Java 21, Spring Boot y operaciones REST verificadas. |
+| Persistencia cloud | RDS MySQL privado disponible y conectado a la API desplegada. |
+| Docker | Dockerfile multi-stage y Docker Compose. |
+| Programación funcional | Optional, referencias a métodos y Streams. |
+| Tres endpoints opcionales de renombrado | Implementados. |
+| Infraestructura como código para persistencia | RDS realmente aprovisionado con `terraform apply`, registrado en el estado. |
+| Despliegue completo en la nube | ECR, ECS Fargate, VPC, RDS, Secrets Manager y CloudWatch. |
+| Repositorio público y documentación | [Repositorio GitHub](https://github.com/JhonLara/challenge-backend-franchise) con instrucciones de ejecución y CI. |
 
-Se realizaron 15 pruebas JUnit satisfactorias y un smoke test de los nueve endpoints contra H2 durante la preparación. Además, se verificó el funcionamiento con RDS desde el entorno local y el arranque del contenedor desplegado en AWS. Para completar la comprobación funcional del entorno cloud, ejecutar las 13 solicitudes Postman contra la IP pública vigente.
+Se realizaron 15 pruebas JUnit sin fallos durante la preparación. El workflow Backend CI registró dos ejecuciones exitosas para los commits inicial y de documentación. La prueba funcional del nuevo entorno se confirmó durante la ejecución de la colección por el desarrollador; los resultados por solicitud pueden reproducirse con los archivos enlazados abajo. Consultar [verificación](docs/verification.md) para los resultados y su alcance.
 
 ## Documentación adicional
 
-- [Ejemplos de solicitudes HTTP de IntelliJ](docs/requests.http).
-- [Guía de sustentación técnica](docs/interview-guide.md).
-- [Configuración ECS con RDS existente](terraform/ecs/README.md).
-- [Alternativa de infraestructura desde cero](docs/aws-deployment.md).
+- [Arquitectura y decisiones técnicas](docs/architecture.md).
+- [Despliegue AWS](docs/aws-deployment.md).
+- [Verificación funcional y técnica](docs/verification.md).
+- [Colección Postman](docs/Franchise_Management_API.postman_collection.json).
+- [Solicitudes HTTP de IntelliJ](docs/requests.http).
+- [Configuración alternativa ECS con RDS existente](terraform/ecs/README.md).

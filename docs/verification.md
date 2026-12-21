@@ -11,12 +11,14 @@ Fecha de consolidación: 21 de diciembre de 2026.
 | Aplicación ejecutada con perfil local | Health UP y smoke test de los nueve endpoints de negocio satisfactorio. |
 | Perfil prod con MySQL en Amazon RDS | Conexión y pruebas funcionales realizadas desde el entorno local. El stock negativo devuelve HTTP 400. |
 | Docker | Imagen multi-stage construida; arranque tanto con H2 como con perfil prod conectado a RDS. |
-| Terraform | Validación realizada y aprovisionamiento de ECR y ECS con recursos RDS existentes. |
+| Terraform | Módulo raíz validado; plan de 20 recursos nuevos, 0 modificaciones y 0 eliminaciones. Estado tras aplicar: 20 recursos administrados, incluido `aws_db_instance.mysql`. ECR se aprovisionó previamente mediante su módulo independiente. |
 | ECR | Publicación de la imagen Linux AMD64, etiqueta 1.1; imagen activa. |
-| ECS Fargate | Arranque de la aplicación con perfil prod verificado; conexión HikariCP a MySQL 8.4.13 y migración Flyway validada. |
-| GitHub | Repositorio público con workflow CI configurado; resultado del workflow no confirmado en esta verificación. |
+| RDS nuevo | `franchise-iac-mysql`, disponible, MySQL 8.4.13, `Public: false`. |
+| ECS Fargate nuevo | Servicio `franchise-iac-service` ACTIVE; Desired 1, Running 1, Pending 0. |
+| Pruebas públicas | El desarrollador confirmó el funcionamiento del nuevo despliegue al ejecutar las instrucciones de prueba de health y Postman. No se adjunta reporte detallado por solicitud. |
+| GitHub | Workflow Backend CI con dos ejecuciones exitosas observadas: implementación inicial y actualización de documentación. Los commits posteriores deben comprobarse en Actions. |
 
-Total de pruebas automatizadas ejecutadas en la preparación: **15, sin fallos**. El módulo Terraform raíz que crea RDS desde cero es una alternativa definida, no desplegada. Durante el arranque con MySQL 8.4 se observó una advertencia de compatibilidad de Flyway; la migración presente se validó correctamente.
+Total de pruebas automatizadas ejecutadas en la preparación: **15, sin fallos**. El módulo Terraform raíz se aplicó para el entorno publicado, incluyendo RDS privado. Durante la primera verificación con MySQL 8.4 se observó una advertencia de compatibilidad de Flyway; la migración presente se validó correctamente.
 
 ## Reproducción de las pruebas
 
@@ -40,7 +42,7 @@ Importar la [colección Postman](Franchise_Management_API.postman_collection.jso
 | Entorno | Variable baseUrl |
 |---|---|
 | Local | `http://localhost:8080/api/v1` |
-| AWS (IP informada el 21 de diciembre de 2026) | `http://13.59.190.142:8080/api/v1` |
+| AWS (IP informada el 21 de diciembre de 2026) | `http://18.221.125.73:8080/api/v1` |
 
 Si ECS reemplaza la tarea, utilizar la IP pública vigente. Cada ejecución crea su propia franquicia, sucursal y dos productos; conserva la franquicia, la sucursal y uno de los productos después de la eliminación de prueba.
 
@@ -54,7 +56,7 @@ Si ECS reemplaza la tarea, utilizar la IP pública vigente. Cada ejecución crea
 | Eliminar el primer producto | HTTP 204. |
 | Consultar mayor stock después de eliminar | HTTP 200; segundo producto con stock 80. |
 
-Los 13 requests permiten repetir el flujo completo contra el despliegue público. **La ejecución completa de la colección contra ECS no está registrada como verificada**; la conexión a RDS y el inicio del servicio sí fueron comprobados.
+Los 13 requests permiten repetir el flujo completo contra el despliegue público. El funcionamiento fue confirmado por el desarrollador tras las instrucciones de validación con Postman. Para una verificación reproducible del detalle de cada caso, ejecutar Collection Runner y consultar las aserciones de la colección.
 
 ### Smoke test
 

@@ -1,4 +1,6 @@
-aws_region       = "us-east-1"
-project_name     = "franchise-api"
-allowed_api_cidr = "203.0.113.42/32" # Replace with your actual public IPv4 CIDR.
-container_image  = "123456789012.dkr.ecr.us-east-1.amazonaws.com/franchise-api:1.0.0"
+aws_region            = "us-east-2"
+project_name          = "franchise-iac"
+allowed_api_cidr      = "203.0.113.42/32" # Replace with your actual public IPv4 CIDR.
+allow_public_demo_api = false
+db_engine_version     = "8.4"
+container_image       = "123456789012.dkr.ecr.us-east-2.amazonaws.com/franchise-api:1.1" # Replace with real account and image URI, preferably @sha256.

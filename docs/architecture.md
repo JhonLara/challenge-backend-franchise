@@ -48,7 +48,7 @@ Esta decisión evita recorrer sucursales desde Java y ejecutar una consulta por 
 
 ## Operación
 
-El Dockerfile multi-stage construye el JAR con Maven y lo ejecuta con Java 21 bajo un usuario no root. El despliegue en ECS Fargate utiliza una imagen de ECR referenciada por digest, RDS MySQL, Parameter Store para la contraseña y CloudWatch Logs. Véase [despliegue AWS](aws-deployment.md).
+El Dockerfile multi-stage construye el JAR con Maven y lo ejecuta con Java 21 bajo un usuario no root. El despliegue en ECS Fargate utiliza una imagen de ECR referenciada por digest, RDS MySQL privado, credenciales administradas por RDS en AWS Secrets Manager y CloudWatch Logs. La VPC, RDS y ECS se aprovisionaron íntegramente con Terraform; ECR utiliza su módulo independiente. Véase [despliegue AWS](aws-deployment.md).
 
 ## Límites y evolución
 

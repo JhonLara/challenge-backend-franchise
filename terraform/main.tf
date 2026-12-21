@@ -45,8 +45,15 @@ resource "aws_security_group" "api" {
   name_prefix = "${var.project_name}-api-"
   vpc_id      = aws_vpc.main.id
 
+  lifecycle {
+    precondition {
+      condition     = var.allowed_api_cidr != "0.0.0.0/0" || var.allow_public_demo_api
+      error_message = "Public HTTP access requires allow_public_demo_api = true."
+    }
+  }
+
   ingress {
-    description = "Restricted demo API ingress"
+    description = "Demo API HTTP ingress"
     from_port   = 8080
     to_port     = 8080
     protocol    = "tcp"
@@ -82,7 +89,7 @@ resource "aws_db_subnet_group" "main" {
 resource "aws_db_instance" "mysql" {
   identifier                  = "${var.project_name}-mysql"
   engine                      = "mysql"
-  engine_version              = "8.0"
+  engine_version              = var.db_engine_version
   instance_class              = var.db_instance_class
   allocated_storage           = 20
   storage_encrypted           = true
@@ -144,6 +151,12 @@ resource "aws_ecs_task_definition" "api" {
   cpu                      = 512
   memory                   = 1024
   execution_role_arn       = aws_iam_role.execution.arn
+
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
+  }
+
   container_definitions = jsonencode([{
     name      = "api"
     image     = var.container_image
@@ -154,7 +167,8 @@ resource "aws_ecs_task_definition" "api" {
     }]
     environment = [
       { name = "SPRING_PROFILES_ACTIVE", value = "prod" },
-      { name = "DB_URL", value = "jdbc:mysql://${aws_db_instance.mysql.endpoint}/franchises?sslMode=REQUIRED" }
+      { name = "DB_URL", value = "jdbc:mysql://${aws_db_instance.mysql.endpoint}/franchises?sslMode=REQUIRED" },
+      { name = "JAVA_TOOL_OPTIONS", value = "-XX:MaxRAMPercentage=65.0" }
     ]
     secrets = [
       { name = "DB_USERNAME", valueFrom = "${aws_db_instance.mysql.master_user_secret[0].secret_arn}:username::" },
@@ -179,7 +193,7 @@ resource "aws_ecs_service" "api" {
   launch_type                        = "FARGATE"
   platform_version                   = "1.4.0"
   deployment_minimum_healthy_percent = 0
-  deployment_maximum_percent         = 200
+  deployment_maximum_percent         = 100
 
   deployment_circuit_breaker {
     enable   = true
