@@ -86,6 +86,49 @@ class InventoryServiceTest {
     }
 
     @Test
+    void listsAllFranchises() {
+        var franchises = List.of(new Franchise(1L, "First"), new Franchise(2L, "Second"));
+        when(repository.findAllFranchises()).thenReturn(franchises);
+        assertEquals(franchises, service.findAllFranchises());
+    }
+
+    @Test
+    void returnsEmptyFranchiseList() {
+        when(repository.findAllFranchises()).thenReturn(List.of());
+        assertTrue(service.findAllFranchises().isEmpty());
+    }
+
+    @Test
+    void listsBranchesForExistingFranchise() {
+        when(repository.findFranchise(1L)).thenReturn(Optional.of(new Franchise(1L, "Chain")));
+        var branches = List.of(new Branch(2L, 1L, "Branch"));
+        when(repository.findBranches(1L)).thenReturn(branches);
+        assertEquals(branches, service.findBranches(1L));
+    }
+
+    @Test
+    void rejectsListingBranchesForMissingFranchise() {
+        when(repository.findFranchise(99L)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> service.findBranches(99L));
+        verify(repository, never()).findBranches(anyLong());
+    }
+
+    @Test
+    void listsProductsForExistingBranch() {
+        when(repository.findBranch(2L)).thenReturn(Optional.of(new Branch(2L, 1L, "Branch")));
+        var products = List.of(new Product(3L, 2L, "Product", 4));
+        when(repository.findProducts(2L)).thenReturn(products);
+        assertEquals(products, service.findProducts(2L));
+    }
+
+    @Test
+    void rejectsListingProductsForMissingBranch() {
+        when(repository.findBranch(99L)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> service.findProducts(99L));
+        verify(repository, never()).findProducts(anyLong());
+    }
+
+    @Test
     void retrievesLeadersOnlyForExistingFranchise() {
         when(repository.findFranchise(1L)).thenReturn(Optional.of(new Franchise(1L, "Franchise")));
         var leaders = List.of(new StockLeader(2L, "Branch", 3L, "Product", 5));

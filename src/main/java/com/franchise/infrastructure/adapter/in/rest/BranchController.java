@@ -10,6 +10,8 @@ import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/v1/branches")
 @Tag(name = "Branches")
@@ -18,6 +20,12 @@ public class BranchController {
 
     public BranchController(InventoryService service) {
         this.service = service;
+    }
+
+    @GetMapping("/{id}/products")
+    @Operation(summary = "List products belonging to a branch")
+    public List<Product> findProducts(@PathVariable @Positive long id) {
+        return service.findProducts(id);
     }
 
     @PostMapping("/{id}/products")

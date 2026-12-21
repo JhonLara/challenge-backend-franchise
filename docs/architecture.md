@@ -38,6 +38,10 @@ La consulta de mayor stock devuelve un producto por sucursal con inventario:
 
 Esta decisión evita recorrer sucursales desde Java y ejecutar una consulta por cada una. Para volúmenes mayores convendría medir la consulta y comparar alternativas con funciones de ventana en MySQL.
 
+## Listados de inventario
+
+Las operaciones GET adicionales reutilizan el servicio, el puerto y los adaptadores existentes. Las consultas derivadas filtran por ID del recurso padre y ordenan por ID; el listado global utiliza `Sort.by("id")`. Se transforman los resultados mediante Streams sin exponer entidades JPA. Validar primero la existencia del padre distingue entre un recurso inexistente (404) y una colección vacía (200). No requieren cambios en el esquema ni migraciones adicionales.
+
 ## Consistencia y contratos HTTP
 
 - Los nombres no pueden estar vacíos ni superar 120 caracteres. El stock es un entero no negativo; PATCH reemplaza su valor, no representa una venta ni una operación incremental.

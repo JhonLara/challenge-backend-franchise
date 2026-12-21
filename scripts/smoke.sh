@@ -18,6 +18,10 @@ branch=$(request POST "/franchises/$franchise/branches" '{"name":"Armenia"}' | i
 first=$(request POST "/branches/$branch/products" '{"name":"Laptop","stock":10}' | id)
 second=$(request POST "/branches/$branch/products" '{"name":"Monitor","stock":15}' | id)
 
+request GET "/franchises" | python3 -c "import json,sys; data=json.load(sys.stdin); assert any(item['id']==$franchise for item in data)"
+request GET "/franchises/$franchise/branches" | python3 -c "import json,sys; data=json.load(sys.stdin); assert len(data)==1 and data[0]['id']==$branch and data[0]['franchiseId']==$franchise"
+request GET "/branches/$branch/products" | python3 -c "import json,sys; data=json.load(sys.stdin); assert [item['id'] for item in data]==[$first,$second] and all(item['branchId']==$branch for item in data)"
+
 request GET "/franchises/$franchise/max-stock" | python3 -c "import json,sys; data=json.load(sys.stdin); assert len(data)==1 and data[0]['productId']==$second and data[0]['stock']==15"
 
 request PATCH "/franchises/$franchise/name" '{"name":"New Franchise"}' >/dev/null
@@ -29,4 +33,5 @@ request GET "/franchises/$franchise/max-stock" | python3 -c "import json,sys; da
 request DELETE "/branches/$branch/products/$first" >/dev/null
 request DELETE "/branches/$branch/products/$second" >/dev/null
 request GET "/franchises/$franchise/max-stock" | python3 -c 'import json,sys; assert json.load(sys.stdin)==[]'
-echo "Smoke test passed: all nine business endpoints."
+request GET "/branches/$branch/products" | python3 -c 'import json,sys; assert json.load(sys.stdin)==[]'
+echo "Smoke test passed: all twelve business endpoints."

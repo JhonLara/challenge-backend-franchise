@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "acf1d199-a891-457d-bce2-4f110c602296",
     "name": "Franchise Management API - Prueba técnica",
-    "description": "Colección de los nueve endpoints de negocio de Franchise Management API. Ejecutar en orden con Collection Runner o individualmente. Las solicitudes POST capturan los IDs en variables de colección. Cambia baseUrl si la API se despliega en otro host. El backend usa el perfil prod para persistir en AWS RDS; la colección no guarda credenciales de la base de datos. Cada ejecución crea una franquicia y sucursal nuevas, más dos productos; elimina el primero y conserva el segundo para verificar los resultados.",
+    "description": "Colección de los doce endpoints de negocio de Franchise Management API. Ejecutar en orden con Collection Runner o individualmente. Las solicitudes POST capturan los IDs en variables de colección. Cambia baseUrl para probar AWS: http://13.184.61.15:8080/api/v1 (IP dinámica de la revisión 2, 21 de diciembre de 2026). El valor predeterminado sigue apuntando al entorno local. El backend usa el perfil prod para persistir en AWS RDS; la colección no guarda credenciales de la base de datos. Cada ejecución crea una franquicia y sucursal nuevas, más dos productos; elimina el primero y conserva el segundo para verificar los resultados.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -745,6 +745,150 @@
           ]
         },
         "description": "El monitor vuelve a ser el producto con mayor stock."
+      },
+      "response": []
+    },
+    {
+      "name": "14 - Listar franquicias",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    const data = pm.response.json();",
+              "    pm.test(\"Listado correcto\", function () {",
+              "        pm.expect(data).to.be.an(\"array\");",
+              "        const franchise = data.find(item => String(item.id) === pm.collectionVariables.get(\"franchiseId\"));",
+              "        pm.expect(franchise).to.exist;",
+              "        pm.expect(franchise.name).to.eql(\"Franquicia Cafetera\");",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/franchises",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "franchises"
+          ]
+        },
+        "description": "Comprueba que la franquicia creada y renombrada está en el listado."
+      },
+      "response": []
+    },
+    {
+      "name": "15 - Listar sucursales de la franquicia",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    const data = pm.response.json();",
+              "    pm.test(\"Listado correcto\", function () {",
+              "        pm.expect(data).to.be.an(\"array\");",
+              "        pm.expect(data).to.have.lengthOf(1);",
+              "        pm.expect(String(data[0].id)).to.eql(pm.collectionVariables.get(\"branchId\"));",
+              "        pm.expect(String(data[0].franchiseId)).to.eql(pm.collectionVariables.get(\"franchiseId\"));",
+              "        pm.expect(data[0].name).to.eql(\"Pereira\");",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/franchises/{{franchiseId}}/branches",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "franchises",
+            "{{franchiseId}}",
+            "branches"
+          ]
+        },
+        "description": "Comprueba que se devuelve la sucursal de la franquicia creada."
+      },
+      "response": []
+    },
+    {
+      "name": "16 - Listar productos de la sucursal",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    const data = pm.response.json();",
+              "    pm.test(\"Listado correcto\", function () {",
+              "        pm.expect(data).to.be.an(\"array\");",
+              "        pm.expect(data).to.have.lengthOf(1);",
+              "        pm.expect(String(data[0].id)).to.eql(pm.collectionVariables.get(\"secondProductId\"));",
+              "        pm.expect(String(data[0].branchId)).to.eql(pm.collectionVariables.get(\"branchId\"));",
+              "        pm.expect(data[0].stock).to.eql(80);",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/branches/{{branchId}}/products",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "branches",
+            "{{branchId}}",
+            "products"
+          ]
+        },
+        "description": "Comprueba que permanece el segundo producto después de eliminar el primero."
       },
       "response": []
     }

@@ -17,18 +17,20 @@ flowchart LR
 |---|---|
 | Región | `us-east-2` |
 | VPC | `10.20.0.0/16`, dos subredes públicas y dos privadas para RDS |
-| ECR | `franchise-api`, etiqueta `1.1`, Linux AMD64 |
-| ECS | Clúster `franchise-iac`, servicio `franchise-iac-service`, una tarea de 0.5 vCPU y 1 GiB |
+| ECR | `franchise-api`, etiqueta `1.2`, Linux AMD64 |
+| ECS | Clúster `franchise-iac`, servicio `franchise-iac-service`, revisión `franchise-iac:2`, una tarea de 0.5 vCPU y 1 GiB |
 | RDS | `franchise-iac-mysql`, MySQL 8.4.13, `db.t4g.micro`, 20 GB cifrados, no público |
 | Credenciales | Contraseña administrada por RDS en Secrets Manager e inyectada por ECS |
 | Logs | `/ecs/franchise-iac`, retención de 7 días |
 
-IP pública informada el 21 de diciembre de 2026: `18.221.125.73`.
+IP pública de la revisión 2 informada el 21 de diciembre de 2026: `13.184.61.15`.
 
-- Swagger: [Swagger UI](http://18.221.125.73:8080/swagger-ui/index.html)
-- Health: [Actuator health](http://18.221.125.73:8080/actuator/health)
-- OpenAPI: [OpenAPI JSON](http://18.221.125.73:8080/v3/api-docs)
-- API base: `http://18.221.125.73:8080/api/v1`
+- Swagger: [Swagger UI](http://13.184.61.15:8080/swagger-ui/index.html)
+- Health: [Actuator health](http://13.184.61.15:8080/actuator/health)
+- OpenAPI: [OpenAPI JSON](http://13.184.61.15:8080/v3/api-docs)
+- API base: `http://13.184.61.15:8080/api/v1`
+
+Digest de la imagen publicada: `sha256:f53df2e9dcc6a67a6d3cc3ec8104ed652aacea62c5e21c2ad53a9514fde43ed9`. Estado ECR: ACTIVE. ECS confirmó ACTIVE, Desired 1, Running 1, Pending 0 y revisión `franchise-iac:2`.
 
 La IP es dinámica; consultar la [URL vigente](../README.md#consultar-la-url-pública) si cambia.
 
@@ -59,10 +61,11 @@ Desde la raíz del repositorio, construir y publicar la imagen:
 ```powershell
 $account = aws sts get-caller-identity --query Account --output text
 $registry = "${account}.dkr.ecr.${region}.amazonaws.com"
-docker build --platform linux/amd64 -t franchise-api:1.1 .
+$tag = "1.2"
+docker build --platform linux/amd64 --provenance=false -t "franchise-api:$tag" .
 cmd /c "aws ecr get-login-password --region $region | docker login --username AWS --password-stdin $registry"
-docker tag franchise-api:1.1 "$registry/franchise-api:1.1"
-docker push --platform linux/amd64 "$registry/franchise-api:1.1"
+docker tag "franchise-api:$tag" "$registry/franchise-api:$tag"
+docker push --platform linux/amd64 "$registry/franchise-api:$tag"
 ```
 
 El repositorio utiliza etiquetas inmutables. Si la etiqueta existe, reutilizarla o publicar con una nueva y ajustar la consulta posterior. Usar un gestor de credenciales compatible y no guardar tokens en Git.
@@ -70,7 +73,7 @@ El repositorio utiliza etiquetas inmutables. Si la etiqueta existe, reutilizarla
 ### Aprovisionar VPC, RDS y ECS
 
 ```powershell
-$digest = aws ecr describe-images --repository-name franchise-api --image-ids imageTag=1.1 --region $region --query "imageDetails[0].imageDigest" --output text
+$digest = aws ecr describe-images --repository-name franchise-api --image-ids "imageTag=$tag" --region $region --query "imageDetails[0].imageDigest" --output text
 $image = "$registry/franchise-api@$digest"
 
 Set-Location terraform
@@ -105,6 +108,47 @@ aws logs tail /ecs/franchise-iac --since 10m --region us-east-2
 ```
 
 La comprobación efectuada devolvió RDS disponible, MySQL 8.4.13 y `Public: false`; ECS ACTIVE, Desired 1, Running 1, Pending 0. Consultar la IP pública mediante [el README](../README.md#consultar-la-url-pública) y ejecutar la [colección de pruebas](Franchise_Management_API.postman_collection.json) contra la URL vigente.
+
+## Actualizar la imagen del entorno existente
+
+Los tres GET adicionales no requieren nuevas tablas ni cambios en la infraestructura. La versión 1.2 ya incorpora los listados y está desplegada. Para publicar cambios posteriores, ejecutar primero `./mvnw clean verify` (o `.\mvnw.cmd clean verify` en Windows) y construir una etiqueta nueva no utilizada, por ejemplo 1.3.
+
+Desde la raíz del mismo repositorio que conserva el estado Terraform del entorno `franchise-iac`, en PowerShell:
+
+```powershell
+$env:AWS_PROFILE = "franchise"
+$region = "us-east-2"
+$account = aws sts get-caller-identity --query Account --output text
+$registry = "${account}.dkr.ecr.${region}.amazonaws.com"
+$tag = "1.3"
+
+docker build --platform linux/amd64 --provenance=false -t "franchise-api:$tag" .
+cmd /c "aws ecr get-login-password --region $region | docker login --username AWS --password-stdin $registry"
+docker tag "franchise-api:$tag" "$registry/franchise-api:$tag"
+docker push --platform linux/amd64 "$registry/franchise-api:$tag"
+
+$digest = aws ecr describe-images --repository-name franchise-api --image-ids "imageTag=$tag" --region $region --query "imageDetails[0].imageDigest" --output text
+$image = "$registry/franchise-api@$digest"
+
+# Si la versión del proveedor AWS no admite el perfil de AWS CLI directamente:
+aws configure set credential_process "aws configure export-credentials --profile franchise --format process" --profile franchise-tf
+aws configure set region us-east-2 --profile franchise-tf
+$env:AWS_PROFILE = "franchise-tf"
+
+terraform -chdir=terraform state list
+terraform -chdir=terraform plan "-out=update.tfplan" "-var=aws_region=us-east-2" "-var=project_name=franchise-iac" "-var=container_image=$image" "-var=db_engine_version=8.4" "-var=allowed_api_cidr=0.0.0.0/0" "-var=allow_public_demo_api=true"
+```
+
+Detenerse si no existe el estado del despliegue vigente, falla algún comando o el plan propone reemplazar RDS, VPC o el clúster. Mantener los demás valores del despliegue original y comprobar que el cambio se limita a una nueva revisión de la definición de tarea y la actualización del servicio ECS (además de las lecturas de datos). Solo tras revisar el plan:
+
+```powershell
+terraform -chdir=terraform apply update.tfplan
+aws ecs wait services-stable --cluster franchise-iac --services franchise-iac-service --region $region
+```
+
+La actualización de 1.1 a 1.2 registró 1 recurso a añadir, 1 a modificar y 1 a reemplazar (definición de tarea); se conservó RDS. La consulta posterior confirmó la revisión 2 en ejecución.
+
+Consultar nuevamente la IP de la tarea según el README, comprobar `/actuator/health` y ejecutar las 16 solicitudes de Postman. La IP pública puede cambiar al reemplazar la tarea; actualizar los enlaces documentados si ocurre. No subir el plan ni el estado Terraform a Git.
 
 ## Seguridad, disponibilidad y retirada
 

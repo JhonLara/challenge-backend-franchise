@@ -8,6 +8,8 @@ import java.util.List;
 
 public interface ProductJpaRepository extends JpaRepository<ProductEntity, Long> {
 
+    List<ProductEntity> findByBranch_IdOrderByIdAsc(long branchId);
+
     // A candidate wins if no product in its branch has more stock (or a lower ID at equal stock).
     @Query("""
         select new com.franchise.domain.model.StockLeader(

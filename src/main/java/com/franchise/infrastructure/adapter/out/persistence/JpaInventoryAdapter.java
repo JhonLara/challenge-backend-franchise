@@ -3,6 +3,7 @@ package com.franchise.infrastructure.adapter.out.persistence;
 import com.franchise.domain.exception.ResourceNotFoundException;
 import com.franchise.domain.model.*;
 import com.franchise.domain.port.InventoryRepository;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -64,6 +65,27 @@ public class JpaInventoryAdapter implements InventoryRepository {
     @Override
     public Optional<Product> findProduct(long id) {
         return products.findById(id).map(JpaInventoryAdapter::toDomain);
+    }
+
+    @Override
+    public List<Franchise> findAllFranchises() {
+        return franchises.findAll(Sort.by("id")).stream()
+                .map(JpaInventoryAdapter::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Branch> findBranches(long franchiseId) {
+        return branches.findByFranchise_IdOrderByIdAsc(franchiseId).stream()
+                .map(JpaInventoryAdapter::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Product> findProducts(long branchId) {
+        return products.findByBranch_IdOrderByIdAsc(branchId).stream()
+                .map(JpaInventoryAdapter::toDomain)
+                .toList();
     }
 
     @Override

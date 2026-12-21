@@ -11,6 +11,9 @@ public interface InventoryRepository {
     Optional<Franchise> findFranchise(long id);
     Optional<Branch> findBranch(long id);
     Optional<Product> findProduct(long id);
+    List<Franchise> findAllFranchises();
+    List<Branch> findBranches(long franchiseId);
+    List<Product> findProducts(long branchId);
     void deleteProduct(long id);
     List<StockLeader> findStockLeaders(long franchiseId);
 }

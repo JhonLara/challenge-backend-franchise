@@ -4,14 +4,14 @@ API REST para gestionar franquicias, sucursales y productos. Implementada con Ja
 
 ## Acceso al despliegue de demostración
 
-La API se ejecuta en AWS (Ohio, `us-east-2`), sin depender de que el equipo local esté encendido. IP pública informada al momento de documentar el despliegue (21 de diciembre de 2026): `18.221.125.73`.
+La API se ejecuta en AWS (Ohio, `us-east-2`), sin depender de que el equipo local esté encendido. IP pública informada al momento de documentar el despliegue (21 de diciembre de 2026): `13.184.61.15`.
 
 | Recurso | URL pública |
 |---|---|
-| Swagger UI | [Abrir Swagger](http://18.221.125.73:8080/swagger-ui/index.html) |
-| OpenAPI JSON | [Consultar OpenAPI](http://18.221.125.73:8080/v3/api-docs) |
-| Health | [Consultar estado de la API](http://18.221.125.73:8080/actuator/health) |
-| API REST (URL base) | `http://18.221.125.73:8080/api/v1` |
+| Swagger UI | [Abrir Swagger](http://13.184.61.15:8080/swagger-ui/index.html) |
+| OpenAPI JSON | [Consultar OpenAPI](http://13.184.61.15:8080/v3/api-docs) |
+| Health | [Consultar estado de la API](http://13.184.61.15:8080/actuator/health) |
+| API REST (URL base) | `http://13.184.61.15:8080/api/v1` |
 
 La IP es dinámica y puede cambiar si ECS sustituye la tarea. Si los enlaces dejan de responder por un redespliegue, consultar la IP vigente siguiendo [despliegue AWS](#despliegue-aws). Este despliegue de práctica expone HTTP sin autenticación; utilizar únicamente datos de prueba.
 
@@ -91,12 +91,17 @@ Los modelos de dominio también son respuestas JSON, una decisión de simplicida
 
 ## Endpoints
 
+La versión `1.2` fue publicada en ECR y desplegada en ECS Fargate con la revisión `franchise-iac:2`. Incluye los tres listados complementarios y mantiene los nueve endpoints originales.
+
 Base: `/api/v1`. Cuerpo JSON y códigos HTTP:
 
 | Método | Ruta | Cuerpo | Éxito |
 |---|---|---|---|
+| GET | /franchises | — | 200 |
 | POST | /franchises | {"name":"Cadena"} | 201 |
+| GET | /franchises/{id}/branches | — | 200 |
 | POST | /franchises/{id}/branches | {"name":"Armenia"} | 201 |
+| GET | /branches/{id}/products | — | 200 |
 | POST | /branches/{id}/products | {"name":"Portátil","stock":50} | 201 |
 | DELETE | /branches/{id}/products/{productId} | — | 204 |
 | PATCH | /products/{id}/stock | {"stock":100} | 200 |
@@ -104,6 +109,16 @@ Base: `/api/v1`. Cuerpo JSON y códigos HTTP:
 | PATCH | /franchises/{id}/name | {"name":"Nueva cadena"} | 200 |
 | PATCH | /branches/{id}/name | {"name":"Pereira"} | 200 |
 | PATCH | /products/{id}/name | {"name":"Nuevo producto"} | 200 |
+
+### Listados complementarios
+
+Los tres GET de listados complementan los requisitos del reto y facilitan la exploración del inventario. Las respuestas son arrays JSON en orden ascendente por ID. Por ejemplo, `GET /api/v1/branches/1/products`:
+
+```json
+[{"id":2,"branchId":1,"name":"Monitor","stock":80}]
+```
+
+Los listados de sucursales y productos filtran por su recurso padre. Si el padre existe y no tiene hijos, devuelven HTTP 200 con `[]`; si no existe, HTTP 404. Los IDs no positivos devuelven HTTP 400. El listado global de franquicias devuelve `[]` si no hay registros. Se usan transacciones de solo lectura y consultas derivadas de Spring Data JPA. No se incorporan paginación ni filtros adicionales por el tamaño acotado del ejercicio.
 
 ### Consulta de mayor stock
 
@@ -147,9 +162,9 @@ bash scripts/smoke.sh
 Importar la [colección Postman](docs/Franchise_Management_API.postman_collection.json) y configurar su variable `baseUrl`:
 
 - Local: `http://localhost:8080/api/v1`.
-- AWS: `http://18.221.125.73:8080/api/v1`.
+- AWS: `http://13.184.61.15:8080/api/v1`.
 
-Ejecutar la colección en orden con Run collection. Los scripts de Postman guardan los identificadores generados para las solicitudes posteriores. La colección contiene 13 solicitudes: creación de franquicia, sucursal y productos, consulta de mayor stock, modificación de stock, renombrados, validación negativa, eliminación y consultas de comprobación. La solicitud con stock negativo debe recibir HTTP 400.
+Ejecutar la colección en orden con Run collection. Los scripts de Postman guardan los identificadores generados para las solicitudes posteriores. La colección contiene 16 solicitudes: creación de franquicia, sucursal y productos, consulta de mayor stock, modificación de stock, renombrados, validación negativa, eliminación, consultas de comprobación y los tres listados adicionales. La solicitud con stock negativo debe recibir HTTP 400.
 
 ## Pruebas automatizadas
 
@@ -158,7 +173,7 @@ Ejecutar la colección en orden con Run collection. Los scripts de Postman guard
 ```
 
 - **InventoryServiceTest**: JUnit 5 y Mockito; reglas de dominio y casos de uso sin base de datos.
-- **InventoryApiTest**: Spring Boot, MockMvc, Flyway y H2; pruebas de solicitudes HTTP simuladas mediante MockMvc, integración con JPA, los nueve endpoints y escenarios de error.
+- **InventoryApiTest**: Spring Boot, MockMvc, Flyway y H2; pruebas de solicitudes HTTP simuladas mediante MockMvc, integración con JPA, los doce endpoints y escenarios de error.
 - El workflow de GitHub Actions ejecuta Maven, levanta la aplicación con MySQL en Compose, realiza un smoke test y valida Terraform.
 
 ## Docker + MySQL
@@ -203,8 +218,8 @@ flowchart LR
 |---|---|
 | Región | Ohio, `us-east-2` |
 | VPC | Independiente, dos subredes públicas y dos privadas para RDS |
-| ECR | Repositorio privado `franchise-api`, imagen `1.1` (Linux AMD64) referenciada por digest |
-| ECS Fargate | Clúster `franchise-iac`, servicio `franchise-iac-service`, 0.5 vCPU, 1 GiB |
+| ECR | Repositorio privado `franchise-api`, imagen `1.2` (Linux AMD64) referenciada por digest |
+| ECS Fargate | Clúster `franchise-iac`, servicio `franchise-iac-service`, revisión `franchise-iac:2`, 0.5 vCPU, 1 GiB |
 | RDS | `franchise-iac-mysql`, MySQL 8.4.13, `db.t4g.micro`, 20 GB cifrados, esquema `franchises`, acceso público deshabilitado |
 | Credenciales | Contraseña del administrador generada y gestionada por RDS en Secrets Manager; rol ECS con acceso al secreto |
 | CloudWatch | `/ecs/franchise-iac`, retención de 7 días |
@@ -222,6 +237,8 @@ El contenedor se ejecuta en el perfil `prod`. Recibe `DB_URL`, `DB_USERNAME` y `
 
 El plan del módulo raíz revisado el 21 de diciembre de 2026 propuso **20 recursos nuevos, 0 cambios y 0 eliminaciones**. Tras aplicarlo, el estado de Terraform contiene los 20 recursos administrados, incluida la instancia `aws_db_instance.mysql`. La consulta AWS CLI confirmó MySQL 8.4.13 disponible y privado, y ECS con servicio ACTIVE, 1 tarea deseada y 1 en ejecución.
 
+La actualización a la versión `1.2` se planificó con 1 recurso a añadir, 1 a modificar y 1 a reemplazar (definición de tarea ECS). RDS y la red no formaron parte de los cambios. AWS CLI confirmó el servicio ACTIVE, con una tarea deseada y una en ejecución en la revisión 2.
+
 Para reproducir la configuración y el despliegue, consultar [despliegue AWS](docs/aws-deployment.md). Los módulos utilizan estados independientes. No registrar archivos de estado, planes ni credenciales en Git.
 
 ### Consultar la URL pública
@@ -235,13 +252,13 @@ $region = "us-east-2"
 
 aws ecs describe-services --cluster $cluster --services $service --region $region --query "services[0].{Status:status,Desired:desiredCount,Running:runningCount,Pending:pendingCount}"
 $task = aws ecs list-tasks --cluster $cluster --service-name $service --desired-status RUNNING --region $region --query "taskArns[0]" --output text
-$eni = aws ecs describe-tasks --cluster $cluster --tasks $task --region $region --query "tasks[0].attachments[0].details[?name=='networkInterfaceId'].value | [0]" --output text
+$eni = aws ecs describe-tasks --cluster $cluster --tasks $task --region $region --query "tasks[0].attachments[].details[] | [?name=='networkInterfaceId'].value | [0]" --output text
 $publicIp = aws ec2 describe-network-interfaces --network-interface-ids $eni --region $region --query "NetworkInterfaces[0].Association.PublicIp" --output text
 Invoke-RestMethod "http://${publicIp}:8080/actuator/health"
 Start-Process "http://${publicIp}:8080/swagger-ui/index.html"
 ```
 
-Consultar la IP solo cuando exista una tarea en ejecución. El endpoint de salud debe devolver `{"status":"UP"}`. La dirección informada para la demostración es `18.221.125.73`; puede cambiar si se sustituye la tarea.
+Consultar la IP solo cuando exista una tarea en ejecución. El endpoint de salud debe devolver `{"status":"UP"}`. La dirección informada para la demostración es `13.184.61.15`; puede cambiar si se sustituye la tarea.
 
 ### Observabilidad y seguridad
 
@@ -264,11 +281,12 @@ aws ecs describe-services --cluster franchise-iac --services franchise-iac-servi
 | Docker | Dockerfile multi-stage y Docker Compose. |
 | Programación funcional | Optional, referencias a métodos y Streams. |
 | Tres endpoints opcionales de renombrado | Implementados. |
+| Listados complementarios | Franquicias, sucursales por franquicia y productos por sucursal. |
 | Infraestructura como código para persistencia | RDS realmente aprovisionado con `terraform apply`, registrado en el estado. |
 | Despliegue completo en la nube | ECR, ECS Fargate, VPC, RDS, Secrets Manager y CloudWatch. |
 | Repositorio público y documentación | [Repositorio GitHub](https://github.com/JhonLara/challenge-backend-franchise) con instrucciones de ejecución y CI. |
 
-Se realizaron 15 pruebas JUnit sin fallos durante la preparación. El workflow Backend CI registró dos ejecuciones exitosas para los commits inicial y de documentación. La prueba funcional del nuevo entorno se confirmó durante la ejecución de la colección por el desarrollador; los resultados por solicitud pueden reproducirse con los archivos enlazados abajo. Consultar [verificación](docs/verification.md) para los resultados y su alcance.
+La validación inicial registró 15 pruebas JUnit sin fallos. Los tres listados amplían la suite a 25 pruebas (16 unitarias y 9 de integración). La imagen 1.2 está publicada y su tarea ECS está en ejecución; el reporte de la suite ampliada y de las 16 solicitudes permite comprobar los resultados de la versión actual. El workflow Backend CI registró dos ejecuciones exitosas para los commits inicial y de documentación. Las comprobaciones funcionales y sus resultados esperados se detallan en los archivos enlazados abajo. Consultar [verificación](docs/verification.md) para los resultados y su alcance.
 
 ## Documentación adicional
 

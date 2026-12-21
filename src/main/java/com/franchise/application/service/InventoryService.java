@@ -56,6 +56,23 @@ public class InventoryService {
     }
 
     @Transactional(readOnly = true)
+    public List<Franchise> findAllFranchises() {
+        return repository.findAllFranchises();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Branch> findBranches(long franchiseId) {
+        requireFranchise(franchiseId);
+        return repository.findBranches(franchiseId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Product> findProducts(long branchId) {
+        requireBranch(branchId);
+        return repository.findProducts(branchId);
+    }
+
+    @Transactional(readOnly = true)
     public List<StockLeader> findStockLeaders(long franchiseId) {
         requireFranchise(franchiseId);
         return repository.findStockLeaders(franchiseId);

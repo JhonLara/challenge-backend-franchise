@@ -1,6 +1,6 @@
 # Execute in order. IDs are captured from the creation responses.
 # Local by default; to test AWS, replace baseUrl with the current ECS endpoint.
-# Demo endpoint (2026-12-21): http://18.221.125.73:8080/api/v1
+# Demo endpoint (2026-12-21): http://13.184.61.15:8080/api/v1
 # Each run creates test data; the franchise, branch and second product remain.
 @baseUrl = http://localhost:8080/api/v1
 
@@ -149,6 +149,43 @@ GET {{baseUrl}}/franchises/{{franchiseId}}/max-stock
     client.assert(response.status === 200);
     client.assert(response.body.length === 1);
     client.assert(String(response.body[0].productId) === String(client.global.get("secondProductId")));
+    client.assert(response.body[0].stock === 80);
+  });
+%}
+
+### 14. List all franchises
+GET {{baseUrl}}/franchises
+
+> {%
+  client.test("Created franchise listed", () => {
+    client.assert(response.status === 200);
+    const franchise = response.body.find(item => String(item.id) === String(client.global.get("franchiseId")));
+    client.assert(franchise && franchise.name === "Franquicia Cafetera");
+  });
+%}
+
+### 15. List branches of a franchise
+GET {{baseUrl}}/franchises/{{franchiseId}}/branches
+
+> {%
+  client.test("Branch listed under its franchise", () => {
+    client.assert(response.status === 200);
+    client.assert(response.body.length === 1);
+    client.assert(String(response.body[0].id) === String(client.global.get("branchId")));
+    client.assert(String(response.body[0].franchiseId) === String(client.global.get("franchiseId")));
+    client.assert(response.body[0].name === "Pereira");
+  });
+%}
+
+### 16. List products of a branch
+GET {{baseUrl}}/branches/{{branchId}}/products
+
+> {%
+  client.test("Second product remains in the branch", () => {
+    client.assert(response.status === 200);
+    client.assert(response.body.length === 1);
+    client.assert(String(response.body[0].id) === String(client.global.get("secondProductId")));
+    client.assert(String(response.body[0].branchId) === String(client.global.get("branchId")));
     client.assert(response.body[0].stock === 80);
   });
 %}

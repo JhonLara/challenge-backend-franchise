@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.Map;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -115,9 +116,92 @@ class InventoryApiTest {
     }
 
     @Test
+    void listsFranchisesInIdOrder() throws Exception {
+        long first = createFranchise("Listed first");
+        long second = createFranchise("Listed second");
+
+        var result = mvc.perform(get(API + "/franchises"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andReturn();
+        var franchises = mapper.readTree(result.getResponse().getContentAsString());
+        long previousId = 0;
+        boolean foundFirst = false;
+        boolean foundSecond = false;
+        for (var franchise : franchises) {
+            long id = franchise.get("id").asLong();
+            assertTrue(id > previousId);
+            previousId = id;
+            if (id == first) {
+                assertEquals("Listed first", franchise.get("name").asText());
+                foundFirst = true;
+            }
+            if (id == second) {
+                assertEquals("Listed second", franchise.get("name").asText());
+                foundSecond = true;
+            }
+        }
+        assertTrue(foundFirst && foundSecond);
+    }
+
+    @Test
+    void listsOnlyBranchesAndProductsOfRequestedParentInIdOrder() throws Exception {
+        long f = createFranchise("Listing chain");
+        long a = createBranch(f, "Branch A");
+        long b = createBranch(f, "Branch B");
+        createBranch(createFranchise("Other chain"), "Other branch");
+        long first = createProduct(a, "First product", 3);
+        long second = createProduct(a, "Second product", 0);
+        createProduct(b, "Other product", 8);
+
+        mvc.perform(get(API + "/franchises/{id}/branches", f))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(a))
+                .andExpect(jsonPath("$[0].franchiseId").value(f))
+                .andExpect(jsonPath("$[0].name").value("Branch A"))
+                .andExpect(jsonPath("$[1].id").value(b));
+
+        mvc.perform(get(API + "/branches/{id}/products", a))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(first))
+                .andExpect(jsonPath("$[0].branchId").value(a))
+                .andExpect(jsonPath("$[0].name").value("First product"))
+                .andExpect(jsonPath("$[0].stock").value(3))
+                .andExpect(jsonPath("$[1].id").value(second))
+                .andExpect(jsonPath("$[1].stock").value(0));
+    }
+
+    @Test
+    void returnsEmptyListsForExistingParentsWithoutChildren() throws Exception {
+        long f = createFranchise("Empty chain");
+        mvc.perform(get(API + "/franchises/{id}/branches", f))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(0));
+        long b = createBranch(f, "Empty branch");
+        mvc.perform(get(API + "/branches/{id}/products", b))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void rejectsInvalidOrMissingParentIdsForListings() throws Exception {
+        mvc.perform(get(API + "/franchises/999999/branches")).andExpect(status().isNotFound());
+        mvc.perform(get(API + "/branches/999999/products")).andExpect(status().isNotFound());
+        mvc.perform(get(API + "/franchises/0/branches")).andExpect(status().isBadRequest());
+        mvc.perform(get(API + "/branches/-1/products")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void exposesOpenApiAndHealth() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.info.title").value("Franchise Management API"));
+                .andExpect(jsonPath("$.info.title").value("Franchise Management API"))
+                .andExpect(jsonPath("$.paths['/api/v1/franchises'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/franchises/{id}/branches'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/branches/{id}/products'].get").exists());
         mvc.perform(get("/actuator/health")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
     }

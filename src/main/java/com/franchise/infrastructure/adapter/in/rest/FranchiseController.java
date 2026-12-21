@@ -21,6 +21,18 @@ public class FranchiseController {
         this.service = service;
     }
 
+    @GetMapping
+    @Operation(summary = "List all franchises")
+    public List<Franchise> findAll() {
+        return service.findAllFranchises();
+    }
+
+    @GetMapping("/{id}/branches")
+    @Operation(summary = "List branches belonging to a franchise")
+    public List<Branch> findBranches(@PathVariable @Positive long id) {
+        return service.findBranches(id);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a franchise")
