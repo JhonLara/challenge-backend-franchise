@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars locally and use your actual IDs.
+# Do not commit terraform.tfvars, state, plans or credentials.
+rds_security_group_id = "sg-REPLACE"
+public_subnet_ids     = ["subnet-REPLACE"]
+db_username          = "franchise_app"
+image_tag            = "1.1"
+allowed_api_cidr     = "0.0.0.0/0"

@@ -1,0 +1,9 @@
+.git
+target
+.idea
+*.iml
+.env*
+terraform
+.github
+docs
+README.md

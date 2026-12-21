@@ -1,0 +1,82 @@
+@baseUrl = http://localhost:8080/api/v1
+
+### 1. Create franchise
+POST {{baseUrl}}/franchises
+Content-Type: application/json
+
+{"name":"Franquicia Quindío"}
+
+> {%
+  client.test("Franchise created", () => client.assert(response.status === 201));
+  client.global.set("franchiseId", response.body.id);
+%}
+
+### 2. Create a branch (run after franchise)
+POST {{baseUrl}}/franchises/{{franchiseId}}/branches
+Content-Type: application/json
+
+{"name":"Armenia"}
+
+> {%
+  client.test("Branch created", () => client.assert(response.status === 201));
+  client.global.set("branchId", response.body.id);
+%}
+
+### 3. Create product
+POST {{baseUrl}}/branches/{{branchId}}/products
+Content-Type: application/json
+
+{"name":"Portátil","stock":50}
+
+> {%
+  client.test("Product created", () => client.assert(response.status === 201));
+  client.global.set("productId", response.body.id);
+%}
+
+### 4. Add another product (different stock)
+POST {{baseUrl}}/branches/{{branchId}}/products
+Content-Type: application/json
+
+{"name":"Monitor","stock":80}
+
+### 5. Highest stock
+GET {{baseUrl}}/franchises/{{franchiseId}}/max-stock
+
+### 6. Update product stock
+PATCH {{baseUrl}}/products/{{productId}}/stock
+Content-Type: application/json
+
+{"stock":100}
+
+### 7. Rename franchise
+PATCH {{baseUrl}}/franchises/{{franchiseId}}/name
+Content-Type: application/json
+
+{"name":"Franquicia Cafetera"}
+
+### 8. Rename branch
+PATCH {{baseUrl}}/branches/{{branchId}}/name
+Content-Type: application/json
+
+{"name":"Pereira"}
+
+### 9. Rename product
+PATCH {{baseUrl}}/products/{{productId}}/name
+Content-Type: application/json
+
+{"name":"Portátil 15 pulgadas"}
+
+### 10. Verify new leader
+GET {{baseUrl}}/franchises/{{franchiseId}}/max-stock
+
+### 11. Negative stock (400)
+PATCH {{baseUrl}}/products/{{productId}}/stock
+Content-Type: application/json
+
+{"stock":-1}
+
+### 12. Delete product (204)
+DELETE {{baseUrl}}/branches/{{branchId}}/products/{{productId}}
+
+### 13. Verify leader after deletion
+GET {{baseUrl}}/franchises/{{franchiseId}}/max-stock
