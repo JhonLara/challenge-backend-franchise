@@ -1,3 +1,7 @@
+# Execute in order. IDs are captured from the creation responses.
+# Local by default; to test AWS, replace baseUrl with the current ECS endpoint.
+# Demo endpoint (2026-12-21): http://13.59.190.142:8080/api/v1
+# Each run creates test data; the franchise, branch and second product remain.
 @baseUrl = http://localhost:8080/api/v1
 
 ### 1. Create franchise
@@ -39,8 +43,22 @@ Content-Type: application/json
 
 {"name":"Monitor","stock":80}
 
+> {%
+  client.test("Second product created", () => client.assert(response.status === 201));
+  client.global.set("secondProductId", response.body.id);
+%}
+
 ### 5. Highest stock
 GET {{baseUrl}}/franchises/{{franchiseId}}/max-stock
+
+> {%
+  client.test("Initial stock leader", () => {
+    client.assert(response.status === 200);
+    client.assert(response.body.length === 1);
+    client.assert(String(response.body[0].productId) === String(client.global.get("secondProductId")));
+    client.assert(response.body[0].stock === 80);
+  });
+%}
 
 ### 6. Update product stock
 PATCH {{baseUrl}}/products/{{productId}}/stock
@@ -48,11 +66,25 @@ Content-Type: application/json
 
 {"stock":100}
 
+> {%
+  client.test("Stock updated", () => {
+    client.assert(response.status === 200);
+    client.assert(response.body.stock === 100);
+  });
+%}
+
 ### 7. Rename franchise
 PATCH {{baseUrl}}/franchises/{{franchiseId}}/name
 Content-Type: application/json
 
 {"name":"Franquicia Cafetera"}
+
+> {%
+  client.test("Name updated", () => {
+    client.assert(response.status === 200);
+    client.assert(response.body.name === "Franquicia Cafetera");
+  });
+%}
 
 ### 8. Rename branch
 PATCH {{baseUrl}}/branches/{{branchId}}/name
@@ -60,14 +92,37 @@ Content-Type: application/json
 
 {"name":"Pereira"}
 
+> {%
+  client.test("Name updated", () => {
+    client.assert(response.status === 200);
+    client.assert(response.body.name === "Pereira");
+  });
+%}
+
 ### 9. Rename product
 PATCH {{baseUrl}}/products/{{productId}}/name
 Content-Type: application/json
 
 {"name":"Portátil 15 pulgadas"}
 
+> {%
+  client.test("Name updated", () => {
+    client.assert(response.status === 200);
+    client.assert(response.body.name === "Portátil 15 pulgadas");
+  });
+%}
+
 ### 10. Verify new leader
 GET {{baseUrl}}/franchises/{{franchiseId}}/max-stock
+
+> {%
+  client.test("Updated stock leader", () => {
+    client.assert(response.status === 200);
+    client.assert(response.body.length === 1);
+    client.assert(String(response.body[0].productId) === String(client.global.get("productId")));
+    client.assert(response.body[0].stock === 100);
+  });
+%}
 
 ### 11. Negative stock (400)
 PATCH {{baseUrl}}/products/{{productId}}/stock
@@ -75,8 +130,25 @@ Content-Type: application/json
 
 {"stock":-1}
 
+> {%
+  client.test("Negative stock rejected", () => client.assert(response.status === 400));
+%}
+
 ### 12. Delete product (204)
 DELETE {{baseUrl}}/branches/{{branchId}}/products/{{productId}}
 
+> {%
+  client.test("Product deleted", () => client.assert(response.status === 204));
+%}
+
 ### 13. Verify leader after deletion
 GET {{baseUrl}}/franchises/{{franchiseId}}/max-stock
+
+> {%
+  client.test("Remaining stock leader", () => {
+    client.assert(response.status === 200);
+    client.assert(response.body.length === 1);
+    client.assert(String(response.body[0].productId) === String(client.global.get("secondProductId")));
+    client.assert(response.body[0].stock === 80);
+  });
+%}

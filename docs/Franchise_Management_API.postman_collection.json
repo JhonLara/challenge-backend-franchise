@@ -1,0 +1,752 @@
+{
+  "info": {
+    "_postman_id": "acf1d199-a891-457d-bce2-4f110c602296",
+    "name": "Franchise Management API - Prueba técnica",
+    "description": "Colección de los nueve endpoints de negocio de Franchise Management API. Ejecutar en orden con Collection Runner o individualmente. Las solicitudes POST capturan los IDs en variables de colección. Cambia baseUrl si la API se despliega en otro host. El backend usa el perfil prod para persistir en AWS RDS; la colección no guarda credenciales de la base de datos. Cada ejecución crea una franquicia y sucursal nuevas, más dos productos; elimina el primero y conserva el segundo para verificar los resultados.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "franchiseId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "branchId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "productId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "secondProductId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Crear franquicia",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "if (pm.response.code === 201) {",
+              "    const data = pm.response.json();",
+              "    pm.test(\"Resource ID returned\", function () {",
+              "        pm.expect(data.id).to.be.a(\"number\").and.to.be.above(0);",
+              "    });",
+              "    pm.collectionVariables.set(\"franchiseId\", String(data.id));",
+              "    pm.test(\"Name matches\", function () { pm.expect(data.name).to.eql(\"Franquicia Quindío\"); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/franchises",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "franchises"
+          ]
+        },
+        "description": "Guarda automáticamente franchiseId.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Franquicia Quindío\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "02 - Crear sucursal",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "if (pm.response.code === 201) {",
+              "    const data = pm.response.json();",
+              "    pm.test(\"Resource ID returned\", function () {",
+              "        pm.expect(data.id).to.be.a(\"number\").and.to.be.above(0);",
+              "    });",
+              "    pm.collectionVariables.set(\"branchId\", String(data.id));",
+              "    pm.test(\"Name matches\", function () { pm.expect(data.name).to.eql(\"Armenia\"); });",
+              "    pm.test(\"Parent matches\", function () { pm.expect(String(data.franchiseId)).to.eql(pm.collectionVariables.get(\"franchiseId\")); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/franchises/{{franchiseId}}/branches",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "franchises",
+            "{{franchiseId}}",
+            "branches"
+          ]
+        },
+        "description": "Guarda branchId; ejecutar después de crear la franquicia.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Armenia\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "03 - Crear producto (portátil)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "if (pm.response.code === 201) {",
+              "    const data = pm.response.json();",
+              "    pm.test(\"Resource ID returned\", function () {",
+              "        pm.expect(data.id).to.be.a(\"number\").and.to.be.above(0);",
+              "    });",
+              "    pm.collectionVariables.set(\"productId\", String(data.id));",
+              "    pm.test(\"Name matches\", function () { pm.expect(data.name).to.eql(\"Portátil\"); });",
+              "    pm.test(\"Parent matches\", function () { pm.expect(String(data.branchId)).to.eql(pm.collectionVariables.get(\"branchId\")); });",
+              "    pm.test(\"Stock matches\", function () { pm.expect(data.stock).to.eql(50); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/branches/{{branchId}}/products",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "branches",
+            "{{branchId}}",
+            "products"
+          ]
+        },
+        "description": "Guarda productId del producto que luego se actualizará y eliminará.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Portátil\",\n  \"stock\": 50\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "04 - Crear segundo producto (monitor)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "if (pm.response.code === 201) {",
+              "    const data = pm.response.json();",
+              "    pm.test(\"Resource ID returned\", function () {",
+              "        pm.expect(data.id).to.be.a(\"number\").and.to.be.above(0);",
+              "    });",
+              "    pm.collectionVariables.set(\"secondProductId\", String(data.id));",
+              "    pm.test(\"Name matches\", function () { pm.expect(data.name).to.eql(\"Monitor\"); });",
+              "    pm.test(\"Parent matches\", function () { pm.expect(String(data.branchId)).to.eql(pm.collectionVariables.get(\"branchId\")); });",
+              "    pm.test(\"Stock matches\", function () { pm.expect(data.stock).to.eql(80); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/branches/{{branchId}}/products",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "branches",
+            "{{branchId}}",
+            "products"
+          ]
+        },
+        "description": "Guarda secondProductId para comparar el stock.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Monitor\",\n  \"stock\": 80\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "05 - Mayor stock inicial por sucursal",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    const data = pm.response.json();",
+              "    pm.test(\"Producto con mayor stock de la sucursal\", function () {",
+              "        pm.expect(data).to.be.an(\"array\");",
+              "        const branch = data.find(item => String(item.branchId) === pm.collectionVariables.get(\"branchId\"));",
+              "        pm.expect(branch, \"Sucursal creada\").to.exist;",
+              "        pm.expect(String(branch.productId)).to.eql(pm.collectionVariables.get(\"secondProductId\"));",
+              "        pm.expect(branch.stock).to.eql(80);",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/franchises/{{franchiseId}}/max-stock",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "franchises",
+            "{{franchiseId}}",
+            "max-stock"
+          ]
+        },
+        "description": "El monitor debe ganar con stock 80."
+      },
+      "response": []
+    },
+    {
+      "name": "06 - Modificar stock",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    pm.test(\"stock actualizado\", function () { pm.expect(pm.response.json().stock).to.eql(100); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/products/{{productId}}/stock",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "products",
+            "{{productId}}",
+            "stock"
+          ]
+        },
+        "description": "Reemplaza el stock del portátil por 100.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"stock\": 100\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "07 - Actualizar nombre de franquicia",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    pm.test(\"name actualizado\", function () { pm.expect(pm.response.json().name).to.eql(\"Franquicia Cafetera\"); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/franchises/{{franchiseId}}/name",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "franchises",
+            "{{franchiseId}}",
+            "name"
+          ]
+        },
+        "description": "Endpoint adicional.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Franquicia Cafetera\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "08 - Actualizar nombre de sucursal",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    pm.test(\"name actualizado\", function () { pm.expect(pm.response.json().name).to.eql(\"Pereira\"); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/branches/{{branchId}}/name",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "branches",
+            "{{branchId}}",
+            "name"
+          ]
+        },
+        "description": "Endpoint adicional.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Pereira\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "09 - Actualizar nombre de producto",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    pm.test(\"name actualizado\", function () { pm.expect(pm.response.json().name).to.eql(\"Portátil 15 pulgadas\"); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/products/{{productId}}/name",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "products",
+            "{{productId}}",
+            "name"
+          ]
+        },
+        "description": "Endpoint adicional.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Portátil 15 pulgadas\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "10 - Mayor stock después del cambio",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    const data = pm.response.json();",
+              "    pm.test(\"Producto con mayor stock de la sucursal\", function () {",
+              "        pm.expect(data).to.be.an(\"array\");",
+              "        const branch = data.find(item => String(item.branchId) === pm.collectionVariables.get(\"branchId\"));",
+              "        pm.expect(branch, \"Sucursal creada\").to.exist;",
+              "        pm.expect(String(branch.productId)).to.eql(pm.collectionVariables.get(\"productId\"));",
+              "        pm.expect(branch.stock).to.eql(100);",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/franchises/{{franchiseId}}/max-stock",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "franchises",
+            "{{franchiseId}}",
+            "max-stock"
+          ]
+        },
+        "description": "El portátil debe ganar con stock 100."
+      },
+      "response": []
+    },
+    {
+      "name": "11 - Validar stock negativo (espera 400)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"Error de validación\", function () { pm.expect(pm.response.json().status).to.eql(400); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/products/{{productId}}/stock",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "products",
+            "{{productId}}",
+            "stock"
+          ]
+        },
+        "description": "Prueba negativa. HTTP 400 es el resultado exitoso de esta prueba.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"stock\": -1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "12 - Eliminar producto",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", function () {",
+              "    pm.response.to.have.status(204);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/branches/{{branchId}}/products/{{productId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "branches",
+            "{{branchId}}",
+            "products",
+            "{{productId}}"
+          ]
+        },
+        "description": "Elimina únicamente el portátil creado en esta ejecución."
+      },
+      "response": []
+    },
+    {
+      "name": "13 - Mayor stock después de eliminar",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    const data = pm.response.json();",
+              "    pm.test(\"Producto con mayor stock de la sucursal\", function () {",
+              "        pm.expect(data).to.be.an(\"array\");",
+              "        const branch = data.find(item => String(item.branchId) === pm.collectionVariables.get(\"branchId\"));",
+              "        pm.expect(branch, \"Sucursal creada\").to.exist;",
+              "        pm.expect(String(branch.productId)).to.eql(pm.collectionVariables.get(\"secondProductId\"));",
+              "        pm.expect(branch.stock).to.eql(80);",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/franchises/{{franchiseId}}/max-stock",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "franchises",
+            "{{franchiseId}}",
+            "max-stock"
+          ]
+        },
+        "description": "El monitor vuelve a ser el producto con mayor stock."
+      },
+      "response": []
+    }
+  ]
+}
